@@ -1,12 +1,12 @@
 [package]
 name = "rve-native"
-version = "2.5.2"
+version = "2.5.3"
 edition = "2024"
 publish = false
 license = "AGPL-3.0-only"
 
 [dependencies]
-eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
+eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "glow", "links", "wayland", "x11"] }
 egui_extras = { version = "0.37", default-features = false, features = ["image", "svg"] }
 egui-lucide = "0.2"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }

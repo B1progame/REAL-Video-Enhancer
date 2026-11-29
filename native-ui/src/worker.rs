@@ -109,7 +109,9 @@ fn agent(timeout: Duration) -> ureq::Agent {
 fn image_bounds(endpoint: &str) -> Option<(u32, u32)> {
     if endpoint.starts_with("/api/library/thumbnail?id=") {
         Some(THUMBNAIL_BOUNDS)
-    } else if endpoint.starts_with("/api/video/first_frame?") {
+    } else if endpoint.starts_with("/api/video/first_frame?")
+        || endpoint.starts_with("/api/benchmarks/frame?")
+    {
         Some(PREVIEW_BOUNDS)
     } else {
         None

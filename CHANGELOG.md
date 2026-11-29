@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.3 — 2026-11-29
+
+- Fix links in the app doing nothing: the browser-opening feature had been switched off.
+- Benchmarks now keep one before/after frame per model. Click a result in Benchmarks, or press Preview on an installed model, to compare them with a draggable divider.
+
 ## 2.5.2 — 2026-11-29
 
 - Redesign the bottom of the Benchmarks page: collapsible category cards, a result pill per resolution, an installed-only filter, and hardware tiles. Fixes the results list being squeezed and cut off.

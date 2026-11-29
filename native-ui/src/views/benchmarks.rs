@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 
 use crate::{
     NativeApp, ToastKind, backend_is_installed,
-    ui::{components, theme},
+    ui::{components, icons, theme},
+    views::Compare,
     views::studio_options::{BACKEND_NAMES, BACKENDS, usable_backends},
 };
 
@@ -42,7 +43,8 @@ fn fastest<'a>(results: &'a Value, backend: &str, count: usize) -> Vec<(&'a str,
 #[derive(Debug, PartialEq)]
 enum Cell<'a> {
     Unmeasured,
-    Done(f64),
+    /// Speed, and the saved before and after pictures when there are some.
+    Done(f64, Option<(&'a str, &'a str)>),
     Failed(&'a str),
 }
 
@@ -63,9 +65,12 @@ fn cell<'a>(
         })
     });
     match latest {
-        Some(item) if item["status"] == "complete" => {
-            Cell::Done(item["measured_fps"].as_f64().unwrap_or(0.0))
-        }
+        Some(item) if item["status"] == "complete" => Cell::Done(
+            item["measured_fps"].as_f64().unwrap_or(0.0),
+            item["frame_before"]
+                .as_str()
+                .zip(item["frame_after"].as_str()),
+        ),
         Some(item) if item["status"] == "error" => {
             Cell::Failed(item["error"].as_str().unwrap_or("Benchmark failed."))
         }
@@ -151,7 +156,13 @@ fn category_group(
 }
 
 /// One model: its name and a pill per input resolution.
-fn model_row(ui: &mut egui::Ui, name: &str, installed: bool, cells: &[(&str, Cell)]) {
+fn model_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    installed: bool,
+    cells: &[(&str, Cell)],
+    open: &mut Option<Compare>,
+) {
     let palette = components::palette_of(ui);
     egui::Frame::new()
         .fill(palette.surface)
@@ -190,15 +201,23 @@ fn model_row(ui: &mut egui::Ui, name: &str, installed: bool, cells: &[(&str, Cel
                 for (resolution, state) in cells {
                     let (value, tone, hint) = match state {
                         Cell::Unmeasured => ("—".to_owned(), palette.muted, "Not measured yet"),
-                        Cell::Done(fps) => (
+                        Cell::Done(fps, frames) => (
                             format!("{fps:.1} fps"),
                             palette.success,
-                            "Measured end to end",
+                            if frames.is_some() {
+                                "Click to compare before and after"
+                            } else {
+                                "Measured end to end"
+                            },
                         ),
                         Cell::Failed(error) => ("failed".to_owned(), palette.error, *error),
                     };
-                    egui::Frame::new()
-                        .fill(tone.gamma_multiply(0.13))
+                    let frames = match state {
+                        Cell::Done(_, frames) => *frames,
+                        _ => None,
+                    };
+                    let pill = egui::Frame::new()
+                        .fill(tone.gamma_multiply(if frames.is_some() { 0.2 } else { 0.13 }))
                         .corner_radius(theme::control_radius())
                         .inner_margin(egui::Margin::symmetric(9, 4))
                         .show(ui, |ui| {
@@ -207,14 +226,34 @@ fn model_row(ui: &mut egui::Ui, name: &str, installed: bool, cells: &[(&str, Cel
                                     RichText::new(*resolution).size(11.0).color(palette.muted),
                                 );
                                 ui.label(
-                                    RichText::new(value)
+                                    RichText::new(&value)
                                         .font(theme::title_font(11.5))
                                         .color(tone),
                                 );
+                                if frames.is_some() {
+                                    ui.add(icons::styled("eye", tone, 12.0));
+                                }
                             });
-                        })
-                        .response
-                        .on_hover_text(hint);
+                        });
+                    let response = match frames {
+                        Some(_) => ui
+                            .interact(
+                                pill.response.rect,
+                                egui::Id::unique(("compare-pill", name, *resolution)),
+                                Sense::click(),
+                            )
+                            .on_hover_cursor(egui::CursorIcon::PointingHand),
+                        None => pill.response,
+                    }
+                    .on_hover_text(hint);
+                    if let (Some((before, after)), true) = (frames, response.clicked()) {
+                        *open = Some(Compare {
+                            title: name.to_owned(),
+                            detail: format!("{resolution} · {value}"),
+                            before: before.to_owned(),
+                            after: after.to_owned(),
+                        });
+                    }
                 }
             });
         });
@@ -229,7 +268,7 @@ impl NativeApp {
             ui,
             "benchmark",
             "Run a local benchmark",
-            "Measures the real pipeline on a synthetic 24 fps clip. No video is saved.",
+            "Measures the real pipeline on a synthetic 24 fps clip and keeps one before/after frame per model.",
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let mut backend = BACKENDS
@@ -436,6 +475,7 @@ impl NativeApp {
     /// second scroll box here would be squeezed to whatever height was left.
     fn benchmark_results(&mut self, ui: &mut egui::Ui) {
         let palette = self.palette();
+        let mut opened: Option<Compare> = None;
         components::section(
             ui,
             "database",
@@ -508,6 +548,7 @@ impl NativeApp {
                                         ),
                                     )
                                 }),
+                                &mut opened,
                             );
                         }
                     });
@@ -535,6 +576,9 @@ impl NativeApp {
                 );
             },
         );
+        if let Some(compare) = opened {
+            self.open_compare(compare);
+        }
     }
 
     fn benchmark_failures(&mut self, ui: &mut egui::Ui) {
@@ -626,7 +670,7 @@ mod tests {
             entry("error", "4K", 0.0)
         ]);
         let at = |resolution| cell(&results, "pytorch", "upscale", "m", resolution);
-        assert_eq!(at("720p"), Cell::Done(9.0));
+        assert_eq!(at("720p"), Cell::Done(9.0, None));
         assert_eq!(at("4K"), Cell::Failed("boom"));
         assert_eq!(at("1080p"), Cell::Unmeasured);
         assert_eq!(

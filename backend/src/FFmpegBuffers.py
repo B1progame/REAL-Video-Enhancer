@@ -464,6 +464,16 @@ class FFmpegWrite(Buffer):
                 "null",
                 "-",
             ]
+            # The benchmark page shows one processed frame per model.
+            frame_file = os.environ.get("RVE_BENCHMARK_FRAME")
+            if frame_file:
+                command += [
+                    "-vf", "select=eq(n\\,12),scale=960:-2",
+                    "-frames:v", "1",
+                    "-fps_mode", "passthrough",
+                    "-q:v", "4",
+                    frame_file,
+                ]
 
         
         return command

@@ -824,6 +824,7 @@ impl NativeApp {
         self.close_dialog(&ctx);
         self.destructive_dialog(&ctx);
         self.model_delete_dialog(&ctx);
+        self.compare_dialog(&ctx);
         self.command_palette(&ctx);
         self.drop_overlay(&ctx);
         self.draw_toast(&ctx);

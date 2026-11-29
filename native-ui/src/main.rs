@@ -26,7 +26,7 @@ mod worker;
 use prefs::{HistoryEntry, Prefs, RenderQueue};
 use ui::progress::{EtaTracker, Timing};
 use ui::{components, icons, theme};
-use views::{CommandPalette, ModelBrowser, Rate};
+use views::{CommandPalette, Compare, ModelBrowser, Rate};
 use worker::{ApiBridge, ApiCommand};
 
 static API_PORT: AtomicU16 = AtomicU16::new(51837);
@@ -624,6 +624,11 @@ struct NativeApp {
     library_images: HashMap<String, egui::TextureHandle>,
     library_image_loading: HashSet<String>,
     library_image_failed: HashSet<String>,
+    compare: Option<Compare>,
+    compare_split: f32,
+    bench_frames: HashMap<String, egui::TextureHandle>,
+    bench_frames_loading: HashSet<String>,
+    bench_frames_failed: HashSet<String>,
     library_image_order: VecDeque<String>,
     library_visible_count: usize,
     footprint: Value,
@@ -744,6 +749,11 @@ impl NativeApp {
             library_images: HashMap::new(),
             library_image_loading: HashSet::new(),
             library_image_failed: HashSet::new(),
+            compare: None,
+            compare_split: 0.5,
+            bench_frames: HashMap::new(),
+            bench_frames_loading: HashSet::new(),
+            bench_frames_failed: HashSet::new(),
             library_image_order: VecDeque::new(),
             library_visible_count: 12,
             footprint: Value::Null,
@@ -1583,6 +1593,23 @@ impl NativeApp {
     ) {
         const THUMBNAIL_LIMIT: usize = 24;
         let options = egui::TextureOptions::LINEAR;
+        if let Some(name) = endpoint.strip_prefix("/api/benchmarks/frame?name=") {
+            let name = name.to_owned();
+            self.bench_frames_loading.remove(&name);
+            // Ignore a late answer for a viewer that has been closed.
+            if self.compare.is_some() {
+                match image {
+                    Ok(image) => {
+                        let texture = ctx.load_texture(format!("bench-{name}"), image, options);
+                        self.bench_frames.insert(name, texture);
+                    }
+                    Err(_) => {
+                        self.bench_frames_failed.insert(name);
+                    }
+                }
+            }
+            return;
+        }
         if let Some(model_id) = endpoint.strip_prefix("/api/library/thumbnail?id=") {
             let model_id = model_id.to_owned();
             self.library_image_loading.remove(&model_id);
@@ -2705,6 +2732,14 @@ mod tests {
         let found = super::find_engine_root(std::iter::once(build.as_path()));
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(found, Some(root));
+    }
+
+    #[test]
+    fn links_feature_stays_enabled_so_hyperlinks_open_a_browser() {
+        // Without it egui drops every OpenUrl command and links do nothing.
+        let manifest = include_str!("../Cargo.toml");
+        let eframe = manifest.lines().find(|l| l.starts_with("eframe")).unwrap();
+        assert!(eframe.contains("\"links\""));
     }
 
     #[test]

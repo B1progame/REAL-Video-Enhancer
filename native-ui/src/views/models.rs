@@ -364,6 +364,12 @@ impl NativeApp {
         let (title, note) = split_label(label);
         let key = (category.to_owned(), label.to_owned());
         let ticked = self.model_browser.selected.contains(&key);
+        let preview = if installed {
+            self.latest_preview(category, label)
+        } else {
+            None
+        };
+        let mut open_preview = None;
         let listed = |field: &str| {
             downloading
                 && self.download[field]
@@ -464,18 +470,30 @@ impl NativeApp {
                             ui.label(RichText::new("Queued").size(11.0).color(color));
                         } else if custom {
                             ui.label(RichText::new("Custom").size(11.0).color(palette.muted));
-                        } else if installed
-                            && ui
+                        } else if installed {
+                            if ui
                                 .add(egui::Button::new("Delete").small())
                                 .on_hover_text("Remove this model from disk")
                                 .clicked()
-                        {
-                            self.model_browser.pending_delete = Some(key.clone());
+                            {
+                                self.model_browser.pending_delete = Some(key.clone());
+                            }
+                            if let Some(compare) = &preview
+                                && ui
+                                    .add(egui::Button::new("Preview").small())
+                                    .on_hover_text("Before and after from your last benchmark")
+                                    .clicked()
+                            {
+                                open_preview = Some(compare.clone());
+                            }
                         }
                     });
                 });
             });
 
+        if let Some(compare) = open_preview {
+            self.open_compare(compare);
+        }
         if !installed {
             let response = ui
                 .interact(

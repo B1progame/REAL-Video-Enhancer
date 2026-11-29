@@ -89,7 +89,7 @@ PYTHON_VERSION = "3.12.9"
 UPDATE_REPOSITORY = "B1progame/REAL-Video-Enhancer"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPOSITORY}/releases/latest"
 UPDATE_DOWNLOAD_PREFIX = f"https://github.com/{UPDATE_REPOSITORY}/releases/download/"
-APP_VERSION = os.environ.get("RVE_APP_VERSION", "2.5.2")
+APP_VERSION = os.environ.get("RVE_APP_VERSION", "2.5.3")
 update_lock = threading.RLock()
 github_token_lock = threading.RLock()
 github_token_value = None
@@ -1091,6 +1091,48 @@ def _set_benchmark_state(**updates):
         benchmark_job.update(updates)
 
 
+BENCHMARK_FRAME_INDEX = 12  # which processed frame the renderer keeps
+_FRAME_NAME = re.compile(r"^[a-z0-9_-]{1,80}\.jpg$")
+
+
+def benchmark_frame_dir():
+    return APP_DATA / "benchmark-frames"
+
+
+def benchmark_frame_file(name):
+    """Path of a saved picture, or None for anything that is not one of ours."""
+    if not isinstance(name, str) or not _FRAME_NAME.match(name):
+        return None
+    return benchmark_frame_dir() / name
+
+
+def benchmark_frame_names(backend, category, model, resolution, precision, gpu_id, interpolated):
+    key = "|".join(str(part) for part in (backend, category, model, resolution, precision, gpu_id))
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+    kind = "double" if interpolated else "single"
+    return {"before": f"before-{str(resolution).lower()}-{kind}.jpg", "after": f"after-{digest}.jpg"}
+
+
+def save_before_frame(ffmpeg, clip, name, width, interpolated):
+    """Cut the unprocessed frame that matches the one the renderer keeps."""
+    destination = benchmark_frame_file(name)
+    if destination is None:
+        return False
+    if destination.is_file():
+        return True
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    seconds = BENCHMARK_FRAME_INDEX / (24 * (2 if interpolated else 1))
+    # Small sources are enlarged without smoothing so the difference is honest.
+    flags = ":flags=neighbor" if int(width) < 960 else ""
+    command = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{seconds:.3f}", "-i", str(clip),
+               "-frames:v", "1", "-vf", f"scale=960:-2{flags}", "-q:v", "4", str(destination)]
+    try:
+        run_hidden_process(command, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return destination.is_file()
+
+
 def _benchmark_clip(ffmpeg, destination, width, height, frame_count):
     command = [
         ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
@@ -1194,6 +1236,11 @@ def run_model_benchmarks(backend, categories, resolutions, frame_count, precisio
                                      "subtitle_encoder_preset": "copy_subtitle",
                                      "audio_bitrate": "128k", "video_pixel_format": "yuv420p"},
                     }
+                    names = benchmark_frame_names(backend, category, label, resolution, precision,
+                                                  item["gpu_id"], category == "interpolate")
+                    after_file = benchmark_frame_file(names["after"])
+                    after_file.parent.mkdir(parents=True, exist_ok=True)
+                    after_file.unlink(missing_ok=True)
                     start = time.perf_counter()
                     log_tail = []
                     fps_samples = []
@@ -1203,7 +1250,8 @@ def run_model_benchmarks(backend, categories, resolutions, frame_count, precisio
                         command = build_rve_command(payload)
                         process = start_hidden_process(command, cwd=APP_DATA, stdout=subprocess.PIPE,
                                                       stderr=subprocess.STDOUT, text=True,
-                                                      encoding="utf-8", errors="replace", bufsize=1)
+                                                      encoding="utf-8", errors="replace", bufsize=1,
+                                                      env={**os.environ, "RVE_BENCHMARK_FRAME": str(after_file)})
                         with benchmark_process_lock:
                             benchmark_process = process
                         for line in process.stdout:
@@ -1236,6 +1284,10 @@ def run_model_benchmarks(backend, categories, resolutions, frame_count, precisio
                         item.update(status="complete", measured_fps=round(frames / elapsed, 2),
                                     seconds=round(elapsed, 2), frames=frames,
                                     engine_reported_fps=round(fps_samples[-1], 2) if fps_samples else None)
+                        # A missing picture never fails a measurement.
+                        if after_file.is_file() and save_before_frame(
+                                ffmpeg, clips[resolution], names["before"], width, category == "interpolate"):
+                            item.update(frame_before=names["before"], frame_after=names["after"])
                     except InterruptedError:
                         raise
                     except Exception as exc:
@@ -3381,6 +3433,12 @@ class Handler(BaseHTTPRequestHandler):
             respond_json(self, models); return
         if path == "/api/benchmarks/status":
             respond_json(self, benchmark_snapshot()); return
+        if path == "/api/benchmarks/frame":
+            name = urllib.parse.parse_qs(url.query).get("name", [""])[0]
+            target = benchmark_frame_file(name)
+            if target is None or not target.is_file():
+                respond_json(self, {"error": "No saved picture."}, 404); return
+            respond_bytes(self, target.read_bytes(), "image/jpeg"); return
         if path == "/api/models/inventory":
             backend = urllib.parse.parse_qs(url.query).get("backend", ["pytorch"])[0]
             respond_json(self, model_inventory(backend)); return
