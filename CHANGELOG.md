@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.4 — 2026-11-29
+
+- Fix TensorRT failing with “engine … cannot be opened” for models with long names: engine files now get a shortened name when the path would pass Windows' 260 character limit.
+
 ## 2.5.3 — 2026-11-29
 
 - Fix links in the app doing nothing: the browser-opening feature had been switched off.

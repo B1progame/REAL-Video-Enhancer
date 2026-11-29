@@ -26,6 +26,7 @@ import sys
 import os
 from ..utils.Util import suppress_stdout_stderr, warnAndLog, log
 from ..version import __version__
+from .EnginePath import engine_path
 import time
 with suppress_stdout_stderr():
     import torch
@@ -152,11 +153,12 @@ class TorchTensorRTHandler:
             log("grid_sampler decomposition unavailable, skipping: " + str(e))
         return exported_program
 
+    def _engine_path(self, trt_engine_name: str) -> str:
+        return engine_path(self.model_parent_path, trt_engine_name, self.trt_path_appendix)
+
     def check_engine_exists(self, trt_engine_name: str) -> bool:
         """Checks if a TensorRT engine exists at the specified path."""
-        trt_engine_name += self.trt_path_appendix
-        trt_engine_path = os.path.join(self.model_parent_path, trt_engine_name)
-        return os.path.exists(trt_engine_path)
+        return os.path.exists(self._engine_path(trt_engine_name))
 
     def build_engine(
         self,
@@ -211,8 +213,7 @@ class TorchTensorRTHandler:
 
     def save_engine(self, trt_engine: torch.jit.ScriptModule, trt_engine_name: str, example_inputs: list[torch.Tensor]):
         """Saves a TensorRT engine to the specified path."""
-        trt_engine_name += self.trt_path_appendix
-        trt_engine_path = os.path.join(self.model_parent_path, trt_engine_name)
+        trt_engine_path = self._engine_path(trt_engine_name)
 
         torch_tensorrt.save(
                 trt_engine,
@@ -225,8 +226,7 @@ class TorchTensorRTHandler:
     def load_engine(self, trt_engine_name: str) -> torch.jit.ScriptModule:
         """Loads a TensorRT engine from the specified path."""
         
-        trt_engine_name += self.trt_path_appendix
-        trt_engine_path = os.path.join(self.model_parent_path, trt_engine_name)
+        trt_engine_path = self._engine_path(trt_engine_name)
         print(f"Loading TensorRT engine from {trt_engine_path}.", file=sys.stderr)
         return torch.jit.load(trt_engine_path).eval()
 
