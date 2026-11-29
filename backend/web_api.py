@@ -89,7 +89,7 @@ PYTHON_VERSION = "3.12.9"
 UPDATE_REPOSITORY = "B1progame/REAL-Video-Enhancer"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPOSITORY}/releases/latest"
 UPDATE_DOWNLOAD_PREFIX = f"https://github.com/{UPDATE_REPOSITORY}/releases/download/"
-APP_VERSION = os.environ.get("RVE_APP_VERSION", "2.5.1")
+APP_VERSION = os.environ.get("RVE_APP_VERSION", "2.5.2")
 update_lock = threading.RLock()
 github_token_lock = threading.RLock()
 github_token_value = None
@@ -1981,6 +1981,7 @@ except Exception as exc:
     tensorrt_error = 'TensorRT could not be loaded: ' + str(exc).replace('\\n', ' ')[:500]
 print('opencv=' + str(opencv))
 print('torch=' + version)
+print('cuda=' + str(cuda))
 print('device=' + device)
 print('cuda_version=' + cuda_version)
 print('cuda_arch=' + arch)
@@ -2545,7 +2546,7 @@ def setup_runtime_worker(action="recommended", backend="pytorch", payload=None):
                     run_runtime_command(torchvision_command + [f"torchvision=={tv_version}{suffix}"], "Installing compatible torchvision", 80, env=managed_uv_environment())
             if action == "install":
                 slim_runtime()
-            set_install_state(status="completed", progress=100, stage="Backend operation complete", detail=f"{backend} {action} completed. Refresh backend status to see the result.")
+            set_install_state(status="completed", progress=100, stage="Backend operation complete", detail=f"{backend} {action} completed.")
     except Exception as exc:
         message = str(exc).strip()
         first_line = message.splitlines()[0] if message else "Runtime setup failed."
@@ -2558,6 +2559,10 @@ def setup_runtime_worker(action="recommended", backend="pytorch", payload=None):
         install_log(f"ERROR: {first_line}")
         set_install_state(status="cancelled" if isinstance(exc, InterruptedError) else "error", stage="Setup cancelled" if isinstance(exc, InterruptedError) else "Runtime setup failed", detail=first_line, error=message)
         cancel_event.clear()
+    finally:
+        # Packages may have changed, even partly: detect again next time.
+        with capability_cache_lock:
+            capability_cache.update(checked_at=0.0, value=None)
 
 
 def install_animescripter_cli():

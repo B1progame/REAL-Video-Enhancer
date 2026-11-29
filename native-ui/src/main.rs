@@ -1317,6 +1317,11 @@ impl NativeApp {
                         self.bootstrap = value;
                         let settings = self.bootstrap["settings"].clone();
                         self.restore_backend_settings(&settings);
+                        // Do not sit on a backend that is not installed.
+                        self.backend = views::pick_backend(
+                            &self.bootstrap["system"]["available_backends"],
+                            &self.backend,
+                        );
                         self.connected = true;
                         self.engine_error = None;
                         self.get(&format!("/api/models?backend={}", self.backend));

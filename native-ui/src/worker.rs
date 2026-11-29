@@ -121,6 +121,19 @@ fn waits_for_user(endpoint: &str) -> bool {
     endpoint.starts_with("/api/dialog/select") || endpoint.starts_with("/api/actions/import")
 }
 
+/// Detecting the runtime imports PyTorch and TensorRT, which can take a minute
+/// the first time, and deleting gigabytes is no quicker.
+fn needs_patience(endpoint: &str) -> bool {
+    matches!(
+        endpoint,
+        "/api/bootstrap"
+            | "/api/actions/refresh_backends"
+            | "/api/actions/verify_backend"
+            | "/api/data/delete"
+            | "/api/models/delete"
+    )
+}
+
 fn is_slow(endpoint: &str) -> bool {
     image_bounds(endpoint).is_some()
         || endpoint.starts_with("/api/storage/footprint")
@@ -182,7 +195,8 @@ impl Poller {
 
     fn poll(&mut self, client: &ureq::Agent, hidden: bool, outbox: &Outbox) {
         if !self.connected {
-            match api_get(client, "/api/bootstrap") {
+            // The first answer waits for the runtime detection.
+            match api_get(&agent(Duration::from_secs(180)), "/api/bootstrap") {
                 Ok(value) => {
                     self.connected = true;
                     self.ever_connected = true;
@@ -301,7 +315,7 @@ pub fn start(ctx: egui::Context, model_storage: String) -> ApiBridge {
                             | ApiCommand::Post(endpoint, _)
                             | ApiCommand::Query(endpoint, _) => endpoint.as_str(),
                         };
-                        if waits_for_user(endpoint) {
+                        if waits_for_user(endpoint) || needs_patience(endpoint) {
                             let outbox = outbox.clone();
                             let _ = thread::Builder::new().name("rve-dialog".to_owned()).spawn(
                                 move || {
@@ -349,7 +363,7 @@ pub fn start(ctx: egui::Context, model_storage: String) -> ApiBridge {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_bounded, is_slow, waits_for_user};
+    use super::{decode_bounded, is_slow, needs_patience, waits_for_user};
 
     #[test]
     fn large_frames_are_downscaled_before_they_reach_the_gpu() {
@@ -368,5 +382,8 @@ mod tests {
         assert!(!waits_for_user("/api/render/status"));
         assert!(is_slow("/api/storage/footprint"));
         assert!(!is_slow("/api/render/stop"));
+        assert!(needs_patience("/api/actions/refresh_backends"));
+        assert!(needs_patience("/api/bootstrap"));
+        assert!(!needs_patience("/api/render/stop"));
     }
 }

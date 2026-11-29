@@ -249,6 +249,18 @@ pub fn chip(ui: &mut Ui, icon: Option<&str>, label: &str, selected: bool) -> Res
 
 /// Segmented control with a sliding highlight. Returns true when changed.
 pub fn segmented(ui: &mut Ui, id: &str, options: &[&str], selected: &mut usize) -> bool {
+    segmented_with(ui, id, options, &[], selected)
+}
+
+/// Like [`segmented`]; options marked `false` in `enabled` are greyed out and
+/// cannot be picked.
+pub fn segmented_with(
+    ui: &mut Ui,
+    id: &str,
+    options: &[&str],
+    enabled: &[bool],
+    selected: &mut usize,
+) -> bool {
     let palette = palette_of(ui);
     let font = FontId::proportional(13.0);
     let widest = options
@@ -290,9 +302,18 @@ pub fn segmented(ui: &mut Ui, id: &str, options: &[&str], selected: &mut usize) 
             Pos2::new(rect.left() + index as f32 * segment, rect.top()),
             Vec2::new(segment, rect.height()),
         );
-        let response = ui
-            .interact(area, Id::unique(("segment", id, index)), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let usable = enabled.get(index).copied().unwrap_or(true);
+        let sense = if usable {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let response = ui.interact(area, Id::unique(("segment", id, index)), sense);
+        let response = if usable {
+            response.on_hover_cursor(egui::CursorIcon::PointingHand)
+        } else {
+            response.on_hover_text("Not installed. Install it on the Runtime page.")
+        };
         if response.clicked() && *selected != index {
             *selected = index;
             changed = true;
@@ -304,12 +325,14 @@ pub fn segmented(ui: &mut Ui, id: &str, options: &[&str], selected: &mut usize) 
             font.clone(),
             if *selected == index {
                 theme::contrast_text(palette.accent)
-            } else {
+            } else if usable {
                 palette.secondary
+            } else {
+                palette.muted.gamma_multiply(0.45)
             },
         );
         response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::RadioButton, true, *selected == index, *label)
+            egui::WidgetInfo::selected(egui::Role::RadioButton, usable, *selected == index, *label)
         });
     }
     changed

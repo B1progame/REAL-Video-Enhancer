@@ -532,6 +532,9 @@ impl NativeApp {
             ui.add_space(theme::space::MD);
             self.studio_right(ui);
         }
+        // Full width, so a tall settings list never leaves an empty column.
+        ui.add_space(theme::space::MD);
+        self.advanced_processing_card(ui);
     }
 
     fn studio_left(&mut self, ui: &mut egui::Ui) {
@@ -557,8 +560,6 @@ impl NativeApp {
         self.processing_engine_card(ui);
         ui.add_space(theme::space::MD);
         self.enhancement_card(ui);
-        ui.add_space(theme::space::MD);
-        self.advanced_processing_card(ui);
     }
 
     pub(crate) fn render_dock(&mut self, ui: &mut egui::Ui) {

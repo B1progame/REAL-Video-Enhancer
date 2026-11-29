@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2.5.2 — 2026-11-29
 
 - Redesign the bottom of the Benchmarks page: collapsible category cards, a result pill per resolution, an installed-only filter, and hardware tiles. Fixes the results list being squeezed and cut off.
 - Show the processor's real name instead of its CPUID family string.
+- Fix TensorRT always reporting “Not installed” and asking for an NVIDIA GPU on machines that have one.
+- Fix “timeout: global” when detecting hardware, and detect again after a runtime install instead of showing the old answer.
+- Grey out backends that are not installed, and rebuild the Studio's fine tuning as a full-width panel with backend tiles.
 
 ## 2.5.1 — 2026-11-27
 

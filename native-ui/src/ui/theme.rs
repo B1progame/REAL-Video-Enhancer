@@ -231,6 +231,7 @@ pub fn apply(ctx: &egui::Context, accent: Color32, appearance: &str, reduce_moti
     visuals.selection.stroke = Stroke::new(1.0, palette.accent);
     visuals.hyperlink_color = palette.accent;
     visuals.slider_trailing_fill = true;
+    visuals.handle_shape = egui::style::HandleShape::Circle;
     visuals.window_corner_radius = egui::CornerRadius::same(radius());
     visuals.menu_corner_radius = corner;
 

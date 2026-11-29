@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::{
     NativeApp, ToastKind, backend_is_installed,
     ui::{components, theme},
+    views::studio_options::{BACKEND_NAMES, BACKENDS, usable_backends},
 };
 
 const CATEGORIES: [(&str, &str); 5] = [
@@ -16,7 +17,6 @@ const CATEGORIES: [(&str, &str); 5] = [
     ("deblur", "Deblur"),
 ];
 const RESOLUTIONS: [&str; 5] = ["480p", "720p", "1080p", "1440p", "4K"];
-const BACKENDS: [&str; 3] = ["pytorch", "ncnn", "tensorrt"];
 const CLIPS: [usize; 3] = [24, 48, 96];
 
 /// The quickest completed measurements for a backend: (model, resolution, fps).
@@ -236,10 +236,11 @@ impl NativeApp {
                         .iter()
                         .position(|name| *name == self.backend)
                         .unwrap_or(0);
-                    if components::segmented(
+                    if components::segmented_with(
                         ui,
                         "benchmark-backend",
-                        &["PyTorch", "NCNN", "TensorRT"],
+                        &BACKEND_NAMES,
+                        &usable_backends(&available),
                         &mut backend,
                     ) && !running
                     {
